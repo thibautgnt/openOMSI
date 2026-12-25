@@ -1,0 +1,44 @@
+# Temporary compile measurements; never merged.
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      V: winbuild
+      CARGO_INCREMENTAL: 0
+      OPENOMSI_VERSION: 0.3.65-pr1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - name: Measure
+        run: |
+          set +e; . .github/lab.sh
+          X="--locked --release --target x86_64-pc-windows-msvc"
+          game() { cargo build $X -p omsi-app -p omsi-launcher-core --timings; }
+          host() { CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked --release --target i686-pc-windows-msvc -p omsi-plugin --bin omsi-plugin-host; }
+          launcher() { TAURI_CONFIG='{"version":"0.3.65"}' cargo build $X --manifest-path launcher/src-tauri/Cargo.toml; }
+          seq() { game && host && launcher; }
+          par() { launcher > launcher.log 2>&1 & local p=$!; game && host; local r=$?; wait $p && return $r; }
+          hashes() { sha256sum target/x86_64-pc-windows-msvc/release/{openomsi,openomsi-launcher}.exe launcher/src-tauri/target/x86_64-pc-windows-msvc/release/openomsi-launcher-app.exe target/i686-pc-windows-msvc/release/omsi-plugin-host.exe; }
+          t cold seq
+          for i in 1 2; do
+            rebuild; t "sequential-$i" seq; hashes
+            rebuild; t "parallel-$i" par; hashes; grep Finished launcher.log
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: winbuild
+          retention-days: 7
+          path: |
+            *.log
+            *.html
