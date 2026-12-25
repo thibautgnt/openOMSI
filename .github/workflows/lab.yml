@@ -5,18 +5,21 @@ permissions:
   contents: read
 jobs:
   tests:
-    name: ${{ matrix.os }} ${{ matrix.v }}
+    name: ${{ matrix.os }} ${{ matrix.v }} ${{ matrix.i }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-22.04]
-        v: [full, full-front0, app, rest, app-front0]
+        v: [full, full-front0, app-front0, rest]
+        i: [1, 2]
+        exclude:
+          - { os: ubuntu-22.04, v: app-front0 }
+          - { os: ubuntu-22.04, v: rest }
     env:
       V: ${{ matrix.v }}
       CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_TERM_COLOR: never
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
     defaults:
       run:
@@ -34,7 +37,7 @@ jobs:
           save-if: false
       - name: Measure
         run: |
-          set +e; . .github/lab.sh
+          set +e; . .github/lab.sh; export CARGO_TERM_COLOR=never
           front="omsi-app omsi-launcher-core omsi-launcher-api omsi-launcher-model omsi-lan omsi-remote omsi-plugin-ui omsi-navigator omsi-input omsi-loading omsi-platform omsi-htmlpage omsi-photos omsi-serverlist omsi-admin omsi-plugin"
           front=$(for p in $front; do [ -d "crates/$p" ] && echo "$p"; done)
           case $V in
@@ -50,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: split-${{ matrix.os }}-${{ matrix.v }}
+          name: split-${{ matrix.os }}-${{ matrix.v }}-${{ matrix.i }}
           retention-days: 7
           path: |
             *.log
@@ -66,7 +69,6 @@ jobs:
         i: [1, 2]
     env:
       V: x64-${{ matrix.v }}
-      CARGO_TERM_COLOR: never
       OPENOMSI_VERSION: 0.3.65-pr1
     defaults:
       run:
@@ -85,7 +87,7 @@ jobs:
             launcher/src-tauri -> target
       - name: Measure
         run: |
-          set +e; . .github/lab.sh
+          set +e; . .github/lab.sh; export CARGO_TERM_COLOR=never
           case $V in *nodebug) export CARGO_PROFILE_RELEASE_DEBUG=0;; esac
           X="--locked --release --target x86_64-pc-windows-msvc"
           game() { cargo build $X -p omsi-app -p omsi-launcher-core --timings; }
@@ -93,8 +95,8 @@ jobs:
           launcher() { TAURI_CONFIG='{"version":"0.3.65"}' cargo build $X --manifest-path launcher/src-tauri/Cargo.toml; }
           seq() { game && host && launcher; }
           par() { { host && launcher; } > launcher.log 2>&1 & local p=$!; game; local r=$?; wait $p && return $r; }
-          case $V in x64-seq) t all seq;; *) t all par; grep Finished launcher.log;; esac
-          grep Finished all.log
+          case $V in x64-seq) t all seq;; *) t all par; grep Finished launcher.log | sed 's/^/LAB par /';; esac
+          grep Finished all.log | sed 's/^/LAB /'
           sha256sum target/x86_64-pc-windows-msvc/release/{openomsi,openomsi-launcher}.exe launcher/src-tauri/target/x86_64-pc-windows-msvc/release/openomsi-launcher-app.exe target/i686-pc-windows-msvc/release/omsi-plugin-host.exe | sed 's/^/LAB /'
       - uses: actions/upload-artifact@v7
         if: always()
