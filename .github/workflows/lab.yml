@@ -1,0 +1,106 @@
+# Temporary measurements on a fork; never merged.
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: ${{ matrix.os }} ${{ matrix.v }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+        v: [full, full-front0, app, rest, app-front0]
+    env:
+      V: ${{ matrix.v }}
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_TERM_COLOR: never
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          echo "RUSTFLAGS=-C linker=clang -C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+          sudo apt-get update -qq && sudo apt-get install -y -qq build-essential pkg-config libasound2-dev libudev-dev libgtk-3-dev libxkbcommon-dev libwayland-dev libssl-dev libwebkit2gtk-4.1-dev clang lld >/dev/null
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ runner.os == 'Linux' && 'linux-tests' || 'windows-tests' }}
+          save-if: false
+      - name: Measure
+        run: |
+          set +e; . .github/lab.sh
+          front="omsi-app omsi-launcher-core omsi-launcher-api omsi-launcher-model omsi-lan omsi-remote omsi-plugin-ui omsi-navigator omsi-input omsi-loading omsi-platform omsi-htmlpage omsi-photos omsi-serverlist omsi-admin omsi-plugin"
+          front=$(for p in $front; do [ -d "crates/$p" ] && echo "$p"; done)
+          case $V in
+            app*) sel=$(for p in $front; do printf -- '-p %s ' "$p"; done);;
+            rest) sel="--workspace $(for p in $front; do printf -- '--exclude %s ' "$p"; done)";;
+            *) sel="--workspace";;
+          esac
+          c=(); case $V in *front0) for p in $front; do c+=(--config "profile.dev.package.$p.opt-level=0"); done;; esac
+          echo "LAB sel $sel"
+          T="cargo test --locked $sel --no-fail-fast"
+          t compile $T "${c[@]}" --no-run --timings
+          t run $T "${c[@]}"; sum run
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: split-${{ matrix.os }}-${{ matrix.v }}
+          retention-days: 7
+          path: |
+            *.log
+            *.html
+  build:
+    name: x64 ${{ matrix.v }} ${{ matrix.i }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [seq, par, par-nodebug]
+        i: [1, 2]
+    env:
+      V: x64-${{ matrix.v }}
+      CARGO_TERM_COLOR: never
+      OPENOMSI_VERSION: 0.3.65-pr1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: x86_64-pc-windows-msvc-windows
+          save-if: false
+          workspaces: |
+            . -> target
+            launcher/src-tauri -> target
+      - name: Measure
+        run: |
+          set +e; . .github/lab.sh
+          case $V in *nodebug) export CARGO_PROFILE_RELEASE_DEBUG=0;; esac
+          X="--locked --release --target x86_64-pc-windows-msvc"
+          game() { cargo build $X -p omsi-app -p omsi-launcher-core --timings; }
+          host() { CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked --release --target i686-pc-windows-msvc -p omsi-plugin --bin omsi-plugin-host; }
+          launcher() { TAURI_CONFIG='{"version":"0.3.65"}' cargo build $X --manifest-path launcher/src-tauri/Cargo.toml; }
+          seq() { game && host && launcher; }
+          par() { { host && launcher; } > launcher.log 2>&1 & local p=$!; game; local r=$?; wait $p && return $r; }
+          case $V in x64-seq) t all seq;; *) t all par; grep Finished launcher.log;; esac
+          grep Finished all.log
+          sha256sum target/x86_64-pc-windows-msvc/release/{openomsi,openomsi-launcher}.exe launcher/src-tauri/target/x86_64-pc-windows-msvc/release/openomsi-launcher-app.exe target/i686-pc-windows-msvc/release/omsi-plugin-host.exe | sed 's/^/LAB /'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: x64-${{ matrix.v }}-${{ matrix.i }}
+          retention-days: 7
+          path: |
+            *.log
+            *.html
