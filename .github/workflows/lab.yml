@@ -10,6 +10,7 @@ jobs:
     env:
       V: arm-winbuild
       CARGO_INCREMENTAL: 0
+      CARGO_TERM_COLOR: never
       OPENOMSI_VERSION: 0.3.65-pr1
     defaults:
       run:
@@ -19,10 +20,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
-      - name: Machine
-        run: |
-          rustc -vV; nproc; pwsh -c 'Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors; [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB); Get-PSDrive -PSProvider FileSystem | Format-Table Name,Free'
-          ls "/c/Program Files/Microsoft Visual Studio/2022/" 2>/dev/null; ls -d /c/Program\ Files*/Microsoft\ Visual\ Studio/*/*/VC/Tools/MSVC/*/bin/*/* 2>/dev/null; ls -d /c/Program\ Files*/Microsoft\ Visual\ Studio/*/*/VC/Redist/MSVC/*/x64 2>/dev/null; command -v cmake clang makensis python
       - name: Measure
         run: |
           set +e; . .github/lab.sh
@@ -44,34 +41,3 @@ jobs:
             *.html
             target/x86_64-pc-windows-msvc/release/openomsi.exe
             launcher/src-tauri/target/x86_64-pc-windows-msvc/release/openomsi-launcher-app.exe
-  arm-tests:
-    runs-on: windows-11-arm
-    timeout-minutes: 120
-    env:
-      V: arm-tests
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-      - name: Measure
-        run: |
-          set +e; . .github/lab.sh
-          T="cargo test --locked --workspace --no-fail-fast --target x86_64-pc-windows-msvc"
-          t cold $T --no-run
-          rebuild; t compile $T --no-run --timings
-          t run-emulated $T; sum run-emulated
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: arm-tests
-          retention-days: 7
-          path: |
-            *.log
-            *.html
