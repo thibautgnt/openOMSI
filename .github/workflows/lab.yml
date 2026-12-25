@@ -14,14 +14,17 @@ jobs:
         v: [parallel]
         i: [1, 2, 3, 4, 5, 6]
         include:
-          - { v: sequential, i: 1 }
-          - { v: sequential, i: 2 }
+          - { v: before-400-only, i: 1 }
+          - { v: before-1280-only, i: 1 }
     steps:
       - uses: actions/checkout@v7
       - name: Drive check
         env:
           V: ${{ matrix.v }}
         run: |
-          [ "$V" = parallel ] || export DRIVE_CHECK_SIZES=400x820,1280x720,1920x1080,3440x1440
+          if [ "$V" != parallel ]; then
+            git fetch -q --depth 1 origin lab-base && git checkout -q FETCH_HEAD -- launcher/tests
+            export DRIVE_CHECK_SIZES=400x820; [ "$V" = before-400-only ] || export DRIVE_CHECK_SIZES=1280x720
+          fi
           for n in 1 2; do s=$(date +%s); r=0; node launcher/tests/drive-check.mjs > out.txt 2>&1 || r=$?; echo "LAB $V $n $(( $(date +%s) - s ))s rc=$r ok=$(grep -c '^ok' out.txt)"; [ $r = 0 ] || { grep -A3 FAIL out.txt; fail=1; }; [ "$V" = parallel ] || break; done
           exit ${fail:-0}
