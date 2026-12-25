@@ -1,0 +1,41 @@
+# Temporary installer measurements; never merged.
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENOMSI_VERSION: 0.3.65-pr5275
+    steps:
+      - uses: actions/checkout@v7
+      - name: The packed build of run 51845785415
+        run: |
+          mkdir -p dl dist/windows out
+          curl -fsSL --retry 5 -o dl/a.zip https://nightly.link/openOMSI-org/openOMSI/actions/runs/51845785415/windows-x64.zip
+          (cd dl && 7z x -y a.zip >/dev/null); ls -la dl; 7z x -y -odist/windows dl/openOMSI-0.3.65-pr5275-windows-x64.zip >/dev/null
+          ls -laS dist/windows | head -20; du -sm dist/windows
+      - run: time choco install nsis -y --no-progress | tail -2
+      - name: Compressors
+        run: |
+          export PATH="/c/Program Files (x86)/NSIS:$PATH"
+          for f in dist/windows/*; do [ -f "$f" ] && printf 'Delete "$INSTDIR\\%s"\n' "${f##*/}"; done > list.nsh
+          for i in 1 2; do
+          for c in "/SOLID lzma" "/SOLID zlib" "zlib" "/SOLID bzip2"; do
+            n=$(echo "$c" | tr -dc 'a-zA-Z'); s=$(date +%s%N)
+            makensis -V1 -NOCD -X"SetCompressor /FINAL $c" -DDIST=dist/windows -DOUT="out/$n.exe" -DVERSION="$OPENOMSI_VERSION" -DUNINSTALL_LIST="$(cygpath -w "$PWD/list.nsh")" scripts/windows/installer.nsi 2>&1 | tail -3 || true
+            echo "LAB $i '$c' $(( ($(date +%s%N) - s) / 1000000 )) ms, $(( $(stat -c %s "out/$n.exe" 2>/dev/null || echo 0) / 1000000 )) MB"
+          done; done
+          s=$(date +%s%N); tar -cf - dist/windows | zstd -1 -T0 -q | wc -c; echo "LAB zstd -1 $(( ($(date +%s%N) - s) / 1000000 )) ms"
+      - name: Silent installs
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem out/*.exe) {
+            $d = "$env:RUNNER_TEMP\i-$($f.BaseName)"; $t = Measure-Command { Start-Process -Wait $f.FullName -ArgumentList "/S", "/D=$d" }
+            "LAB install $($f.BaseName) $([int]$t.TotalMilliseconds) ms, $((Get-ChildItem $d -Recurse -File | Measure-Object Length -Sum).Sum) bytes, $((Get-ChildItem $d -Recurse -File).Count) files, hash $((Get-ChildItem $d -File | Where-Object Name -ne 'uninstall.exe' | Sort-Object Name | Get-FileHash | ForEach-Object Hash) -join '' | ForEach-Object { (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($_)))).Hash.Substring(0,12) })"
+          }
