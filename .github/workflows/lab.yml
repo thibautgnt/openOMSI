@@ -1,0 +1,31 @@
+# Temporary: the same commit built on both Windows runners; never merged.
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  build:
+    name: build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    env:
+      CARGO_TERM_COLOR: never
+      OPENOMSI_VERSION: 0.3.65-pr1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - shell: cmd
+        run: scripts\build-windows.cmd x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cmp-${{ matrix.os }}
+          retention-days: 7
+          path: |
+            dist/windows
+            target/x86_64-pc-windows-msvc/release/openomsi.pdb
