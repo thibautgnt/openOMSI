@@ -1,0 +1,27 @@
+# Temporary repeats of the Drive check; never merged.
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  drive:
+    name: ${{ matrix.v }} ${{ matrix.i }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [parallel]
+        i: [1, 2, 3, 4, 5, 6]
+        include:
+          - { v: sequential, i: 1 }
+          - { v: sequential, i: 2 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Drive check
+        env:
+          V: ${{ matrix.v }}
+        run: |
+          [ "$V" = parallel ] || export DRIVE_CHECK_SIZES=400x820,1280x720,1920x1080,3440x1440
+          for n in 1 2; do s=$(date +%s); r=0; node launcher/tests/drive-check.mjs > out.txt 2>&1 || r=$?; echo "LAB $V $n $(( $(date +%s) - s ))s rc=$r ok=$(grep -c '^ok' out.txt)"; [ $r = 0 ] || { grep -A3 FAIL out.txt; fail=1; }; [ "$V" = parallel ] || break; done
+          exit ${fail:-0}
