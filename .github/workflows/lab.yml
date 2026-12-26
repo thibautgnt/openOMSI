@@ -1,0 +1,16 @@
+name: lab-timeo
+on: { pull_request: {} }
+permissions: { contents: read }
+jobs:
+  timeo:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - shell: bash
+        run: |
+          rustc -vV; rustc -O --edition 2021 lab/main.rs -o t.exe
+          for i in 1 2; do ./t.exe 90 16 timeout; ./t.exe 90 16 nonblocking; done
+          ./t.exe 90 64 timeout; ./t.exe 60 64 nonblocking
