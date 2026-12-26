@@ -14,7 +14,7 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "*.md", "services/**", ".github/ISSUE_TEMPLATE/**"]
   push:
-    branches: [main]
+    branches: [lab-sim]
     paths-ignore: ["docs/**", "*.md", "services/**", ".github/ISSUE_TEMPLATE/**"]
   schedule:
     - cron: "17 */6 * * *"
@@ -74,7 +74,7 @@ jobs:
           ANDROID_HOTFIX_NOTES: ${{ inputs.android_hotfix_notes }}
         run: |
           if [ -n "$ANDROID_HOTFIX_NOTES" ]; then
-            if [ "$ONLY" != android ] || [ "$GITHUB_REF" != refs/heads/main ]; then
+            if [ "$ONLY" != android ] || [ "$GITHUB_REF" != refs/heads/lab-sim ]; then
               echo "::error::Android hotfixes require only=android and must run from main."
               exit 1
             fi
@@ -142,7 +142,7 @@ jobs:
           fi
       - name: Look for a build of this commit
         id: built
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.only == 'all' && !inputs.innosetup
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/lab-sim' && inputs.only == 'all' && !inputs.innosetup
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
@@ -193,7 +193,7 @@ jobs:
         with:
           shared-key: ${{ env.TARGET }}-windows
           # only what pull requests restore: every system's cache exceeds GitHub's 10 GB
-          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/lab-sim' && github.event_name == 'push' }}
           workspaces: |
             . -> target
             launcher/src-tauri -> target
@@ -459,7 +459,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-tests
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/lab-sim' }}
       - name: Workspace regression tests
         env:
           # (Windows brings a software renderer, WARP)
@@ -507,7 +507,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ env.OPENOMSI_TARGET }}
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.arch == 'arm64' }}
+          save-if: ${{ github.ref == 'refs/heads/lab-sim' && matrix.arch == 'arm64' }}
           workspaces: |
             . -> target
             launcher/src-tauri -> target
@@ -552,7 +552,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.arch == 'x64' }}
+          save-if: ${{ github.ref == 'refs/heads/lab-sim' && matrix.arch == 'x64' }}
           workspaces: |
             . -> target
             launcher/src-tauri -> target
@@ -601,7 +601,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: linux-tests
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/lab-sim' }}
       - *linux-libraries
       # (the runners have no graphics card, and OMSI_TEST_NEEDS_FRAME asks for a picture)
       - name: Software Vulkan
@@ -651,7 +651,7 @@ jobs:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/lab-sim' }}
       - uses: actions/setup-java@v6
         with:
           distribution: zulu
@@ -700,7 +700,7 @@ jobs:
 
   release:
     # (the platforms not asked for, or built by the push already, are skipped, not failed)
-    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/lab-sim' }}
     needs: [version, windows, windows-tests-release, macos, linux, linux-tests-release, android]
     runs-on: ubuntu-latest
     permissions:
