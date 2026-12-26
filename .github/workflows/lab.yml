@@ -1,5 +1,5 @@
 name: lab-heap
-on: { push: { branches: [lab-heap] } }
+on: { pull_request: {}, push: { branches: [lab-heap] } }
 permissions: { contents: read }
 jobs:
   heap:
