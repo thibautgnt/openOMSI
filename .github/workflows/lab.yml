@@ -44,11 +44,12 @@ jobs:
         shell: bash
         working-directory: crates/omsi-net
         run: |
-          end=$(($(date +%s) + 1500)); ok=0; fail=0; crash=0
-          while [ $(date +%s) -lt $end ] && [ $crash -lt 3 ]; do
+          set +e
+          end=$(($(date +%s) + 900)); ok=0; fail=0; crash=0
+          while [ $(date +%s) -lt $end ] && [ $crash -lt 3 ] && [ $fail -lt 40 ]; do
             ./heaptest.exe ${{ matrix.filter }} > out.txt 2>&1; c=$?
             if grep -q "^test result: ok" out.txt; then ok=$((ok+1))
-            elif grep -q "^test result: FAILED" out.txt; then fail=$((fail+1)); grep -E "panicked at|FAILED" -A2 out.txt | head -12
+            elif grep -q "^test result: FAILED" out.txt; then fail=$((fail+1)); echo "FAIL $fail"; grep -E "panicked at|\.\.\. FAILED" -A3 out.txt | head -16
             else crash=$((crash+1)); echo "CRASH exit $c"; tail -15 out.txt; fi
           done
           echo "LAB heap=${{ matrix.heap }} filter='${{ matrix.filter }}' ok=$ok failed=$fail crashed=$crash"
