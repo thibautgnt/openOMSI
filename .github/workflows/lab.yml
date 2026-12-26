@@ -1,0 +1,68 @@
+name: lab-heap
+on: { push: { branches: [lab-heap] } }
+permissions: { contents: read }
+jobs:
+  heap:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        heap: [plain, page]
+        filter: ["", "ws:: player_badge"]
+        n: [1, 2]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 1
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        shell: bash
+        run: |
+          exe=$(cargo test --config .github/ci-tests.toml --locked -p omsi-net --lib --no-run --message-format=json | python -c "
+          import sys, json
+          for l in sys.stdin:
+              d = json.loads(l)
+              if d.get('executable') and d['target']['name'] == 'omsi_net': print(d['executable'])" | tail -1)
+          cp "$exe" crates/omsi-net/heaptest.exe
+          cp "$(dirname "$exe")"/*.pdb crates/omsi-net/ || true
+          ls -l crates/omsi-net
+      - name: Dumps and page heap
+        shell: pwsh
+        run: |
+          mkdir D:\dumps | Out-Null
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\heaptest.exe'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k DumpFolder D:\dumps; Set-ItemProperty $k DumpType 2 -Type DWord; Set-ItemProperty $k DumpCount 3 -Type DWord
+          if ('${{ matrix.heap }}' -eq 'page') {
+            $i = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\heaptest.exe'
+            New-Item $i -Force | Out-Null
+            Set-ItemProperty $i GlobalFlag 0x02000000 -Type DWord; Set-ItemProperty $i PageHeapFlags 3 -Type DWord
+          }
+      - name: Repeat
+        shell: bash
+        working-directory: crates/omsi-net
+        run: |
+          end=$(($(date +%s) + 1500)); ok=0; fail=0; crash=0
+          while [ $(date +%s) -lt $end ] && [ $crash -lt 3 ]; do
+            ./heaptest.exe ${{ matrix.filter }} > out.txt 2>&1; c=$?
+            if grep -q "^test result: ok" out.txt; then ok=$((ok+1))
+            elif grep -q "^test result: FAILED" out.txt; then fail=$((fail+1)); grep -E "panicked at|FAILED" -A2 out.txt | head -12
+            else crash=$((crash+1)); echo "CRASH exit $c"; tail -15 out.txt; fi
+          done
+          echo "LAB heap=${{ matrix.heap }} filter='${{ matrix.filter }}' ok=$ok failed=$fail crashed=$crash"
+          ls -l /d/dumps
+      - name: Stacks
+        if: always()
+        shell: pwsh
+        run: |
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue
+          "cdb: $cdb"
+          foreach ($d in Get-ChildItem D:\dumps\*.dmp) {
+            "=== $d"
+            if ($cdb) { & $cdb.FullName -z $d.FullName -y "$pwd\crates\omsi-net;srv*D:\sym*https://msdl.microsoft.com/download/symbols" -c ".lines;!analyze -v;kn 60;~*kn 25;q" 2>&1 | Select-Object -Last 400 }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "dumps-${{ matrix.heap }}-${{ matrix.filter == '' && 'all' || 'ws' }}-${{ matrix.n }}", path: "D:/dumps", retention-days: 3, if-no-files-found: ignore }
