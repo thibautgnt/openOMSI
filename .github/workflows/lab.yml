@@ -1,0 +1,12 @@
+name: lab-clippy
+on: { pull_request: {} }
+permissions: { contents: read }
+jobs:
+  clippy:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - run: cargo clippy --locked -p omsi-net --all-targets --no-deps -- -D warnings
