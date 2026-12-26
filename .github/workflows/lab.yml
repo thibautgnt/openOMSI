@@ -3,14 +3,13 @@ on: { pull_request: {} }
 permissions: { contents: read }
 jobs:
   timeo:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022, windows-11-arm] } }
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - shell: bash
         run: |
           rustc -vV; rustc -O --edition 2021 lab/main.rs -o t.exe
-          for i in 1 2; do ./t.exe 90 16 timeout; ./t.exe 90 16 nonblocking; done
-          ./t.exe 90 64 timeout; ./t.exe 60 64 nonblocking
+          for g in auto 20000 40000; do for p in 6 24; do ./t.exe 60 $p timeout $g; done; ./t.exe 40 6 nonblocking $g; done
