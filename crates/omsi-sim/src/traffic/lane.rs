@@ -209,7 +209,7 @@ impl Lane {
 
     /// Can any point of the lane lie within `reach` of `p`? The way out to such a point from
     /// `p` and on to both ends is no longer than the lane and twice `reach`.
-    pub(super) fn may_reach(&self, p: DVec3, reach: f64) -> bool {
+    pub fn may_reach(&self, p: DVec3, reach: f64) -> bool {
         let (Some(a), Some(b)) = (self.points.first(), self.points.last()) else {
             return false;
         };

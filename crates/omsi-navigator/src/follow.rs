@@ -222,6 +222,9 @@ impl Navigator {
             let Some(l) = net.lanes.get(r.lanes[k]) else {
                 continue;
             };
+            if !l.may_reach(f.bus, 16.0) {
+                continue;
+            }
             let Some((s, d)) = l.nearest_point(f.bus) else {
                 continue;
             };

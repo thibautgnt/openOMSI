@@ -12,6 +12,7 @@ pub fn stop_on_route(
     let near = |k: usize| {
         net.lanes
             .get(lanes[k])
+            .filter(|l| l.may_reach(stop, 25.0))
             .and_then(|l| l.nearest_point(stop))
             .filter(|&(s, d)| d < 25.0 && ok(k, s))
     };
